@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CriticalOS — Concurrency Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:       #FFFFFF;
+  --bg2:      #F8FAFC;
+  --bg3:      #EFF6FC;
+  --panel:    #FFFFFF;
+  --border:   #E2E8F0;
+  --border2:  #CBD5E1;
+  --accent:   #0F766E;
+  --accent2:  #16A34A;
+  --accent3:  #EA580C;
+  --accent4:  #7C3AED;
+  --danger:   #DC2626;
+  --text:     #475569;
+  --text-hi:  #1E293B;
+  --text-dim: #94A3B8;
+  --cs:       #16A34A;
+  --waiting:  #EA580C;
+  --exit-c:   #7C3AED;
+  --queued:   #0F766E;
+  --done-c:   #94A3B8;
+  --mono: 'JetBrains Mono', monospace;
+  --sans: 'Inter', sans-serif;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── HEADER ── */
+.hdr {
+  height: 52px;
+  background: var(--bg2);
+  border-bottom: 2px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  flex-shrink: 0;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+.hdr-logo {
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--accent);
+  letter-spacing: 3px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hdr-logo-mark {
+  width: 32px; height: 32px;
+  border: 2px solid var(--accent);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  color: var(--accent);
+  animation: glow-pulse 3s ease-in-out infinite;
+  border-radius: 6px;
+  background: rgba(15,118,110,0.05);
+}
+
+@keyframes glow-pulse {
+  0%,100% { box-shadow: 0 0 6px rgba(15,118,110,0.3); }
+  50%      { box-shadow: 0 0 16px rgba(15,118,110,0.6); }
+}
+
+.hdr-right {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.hdr-right .sep { width: 1px; height: 20px; background: var(--border); }
+
+.sim-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.sim-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  flex-shrink: 0;
+}
+.sim-dot.active {
+  background: var(--accent2);
+  box-shadow: 0 0 8px var(--accent2);
+  animation: blink 1.2s infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.25} }
+
+/* ── MAIN LAYOUT ── */
+.main {
+  display: grid;
+  grid-template-columns: 320px 1fr 350px;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* ── LEFT SIDEBAR ── */
+.sidebar {
+  background: var(--bg2);
+  border-right: 2px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-shadow: 2px 0 4px rgba(0,0,0,0.03);
+}
+
+.sidebar-section {
+  border-bottom: 1px solid var(--border);
+  padding: 16px 18px;
+}
+.sidebar-section:last-child { border-bottom: none; }
+
+.sec-label {
+  font-family: var(--sans);
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+
+/* Algorithm buttons */
+.algo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.algo-btn {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 10px 12px;
+  font-family: var(--sans);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.18s;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.algo-btn:hover {
+  border-color: var(--border2);
+  color: var(--text-hi);
+  background: var(--bg3);
+  box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+}
+
+.algo-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(15,118,110,0.08);
+  box-shadow: 0 2px 8px rgba(15,118,110,0.15);
+}
+
+.algo-btn .algo-tag {
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: var(--text-dim);
+  font-family: var(--mono);
+  background: var(--bg);
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.algo-btn.active .algo-tag {
+  color: var(--accent);
+  border-color: rgba(15,118,110,0.3);
+  background: rgba(15,118,110,0.1);
+}
+
+/* Process table */
+.proc-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.proc-tbl th {
+  color: var(--text-dim);
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  padding: 0 6px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--sans);
+  font-weight: 600;
+}
+
+.proc-tbl td {
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-hi);
+  font-size: 12px;
+  font-family: var(--sans);
+}
+
+.proc-tbl tr:last-child td { border-bottom: none; }
+
+.pid-cell { color: var(--accent2); font-weight: 600; }
+
+.btn-del {
+  background: none;
+  border: 1px solid rgba(220,38,38,0.3);
+  color: var(--danger);
+  width: 20px; height: 20px;
+  cursor: pointer;
+  font-size: 10px;
+  display: grid;
+  place-items: center;
+  transition: all 0.15s;
+  font-family: var(--sans);
+}
+.btn-del:hover { background: rgba(220,38,38,0.12); border-color: var(--danger); }
+
+.empty-proc {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-dim);
+  padding: 10px 0;
+  text-align: center;
+}
+
+/* Input form */
+.input-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field label {
+  font-family: var(--sans);
+  font-size: 10px;
+  letter-spacing: 0px;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.field input {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text-hi);
+  padding: 8px 11px;
+  font-family: var(--sans);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.18s;
+  width: 100%;
+  border-radius: 4px;
+}
+
+.field input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(15,118,110,0.1);
+}
+
+.btn-add {
+  grid-column: span 2;
+  background: rgba(22,163,74,0.08);
+  border: 1px solid rgba(22,163,74,0.4);
+  color: var(--accent2);
+  padding: 8px;
+  font-family: var(--sans);
+  font-size: 10px;
+  letter-spacing: 2px;
+  cursor: pointer;
+  transition: all 0.18s;
+  width: 100%;
+  text-align: center;
+  font-weight: 500;
+}
+
+.btn-add:hover {
+  background: rgba(22,163,74,0.15);
+  border-color: var(--accent2);
+}
+
+/* Buffer config */
+.buf-row { display: flex; gap: 8px; align-items: flex-end; }
+.buf-row .field { flex: 1; }
+
+/* Run button */
+.btn-run {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: #FFFFFF;
+  padding: 0;
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 3px;
+  cursor: pointer;
+  transition: all 0.25s;
+  width: 100%;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1;
+  font-weight: 600;
+  border-radius: 6px;
+}
+
+.btn-run:hover:not(:disabled) {
+  background: #0D6157;
+  border-color: #0D6157;
+  box-shadow: 0 4px 12px rgba(15,118,110,0.25);
+}
+
+.btn-run:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ── CENTER PANEL ── */
+.center-panel {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  overflow: hidden;
+  background: var(--bg);
+  border-right: 2px solid var(--border);
+}
+
+/* ── CPU TIMELINE TRACKER ── */
+.cpu-track {
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 20px;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 1px;
+}
+
+.cpu-col {
+  padding: 0 14px;
+  border-right: 1px solid var(--border);
+}
+.cpu-col:first-child { padding-left: 0; }
+.cpu-col:last-child { border-right: none; }
+
+.cpu-col-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cpu-col-label .col-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+}
+
+.col-dot.completed { background: var(--done-c); }
+.col-dot.running   { background: var(--cs); box-shadow: 0 0 8px var(--cs); }
+.col-dot.queued    { background: var(--queued); }
+
+.cpu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-height: 28px;
+}
+
+.cpu-chip {
+  font-family: var(--sans);
+  font-size: 11px;
+  padding: 4px 10px;
+  border: 1px solid;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.3s;
+  border-radius: 3px;
+  font-weight: 500;
+}
+
+.cpu-chip.completed {
+  border-color: var(--border2);
+  color: var(--text-dim);
+  background: rgba(148,163,184,0.05);
+}
+
+.cpu-chip.running {
+  border-color: var(--cs);
+  color: var(--cs);
+  background: rgba(22,163,74,0.08);
+  box-shadow: 0 0 10px rgba(22,163,74,0.2);
+  animation: cs-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes cs-pulse {
+  0%,100% { box-shadow: 0 0 8px rgba(22,163,74,0.25); }
+  50%      { box-shadow: 0 0 18px rgba(22,163,74,0.5); }
+}
+
+.cpu-chip.waiting {
+  border-color: var(--waiting);
+  color: var(--waiting);
+  background: rgba(234,88,12,0.08);
+}
+
+.cpu-chip.queued {
+  border-color: rgba(15,118,110,0.3);
+  color: var(--queued);
+  background: rgba(15,118,110,0.06);
+}
+
+.cpu-chip .chip-badge {
+  font-size: 8px;
+  opacity: 0.7;
+  letter-spacing: 0.5px;
+}
+
+.cpu-empty {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+/* ── STATUS BAR ── */
+.status-bar {
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 20px;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 1px;
+}
+
+.stat-col {
+  padding: 0 14px;
+  border-right: 1px solid var(--border);
+}
+.stat-col:first-child { padding-left: 0; }
+.stat-col:last-child { border-right: none; }
+
+.stat-col-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+/* Semaphore value */
+.sem-val-big {
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--accent);
+  transition: color 0.3s;
+}
+
+.sem-sub {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-dim);
+  margin-top: 3px;
+}
+
+.mutex-badge {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  display: inline-block;
+  border: 1px solid;
+  letter-spacing: 1px;
+  transition: all 0.25s;
+}
+.mutex-badge.locked   { color: var(--danger);  border-color: var(--danger);  background: rgba(220,38,38,0.08); }
+.mutex-badge.unlocked { color: var(--accent2); border-color: var(--accent2); background: rgba(22,163,74,0.08); }
+
+/* Buffer slots */
+.buf-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.buf-slot {
+  width: 20px; height: 20px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  transition: all 0.25s;
+  display: grid;
+  place-items: center;
+  font-size: 7px;
+  font-family: var(--mono);
+  color: var(--text-dim);
+}
+
+.buf-slot.full {
+  border-color: var(--accent3);
+  background: rgba(234,88,12,0.12);
+  color: var(--accent3);
+}
+
+.buf-stat-row {
+  display: flex;
+  gap: 12px;
+  margin-top: 5px;
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.buf-stat-row .f { color: var(--accent3); }
+.buf-stat-row .e { color: var(--text-dim); }
+
+/* ── TERMINAL ── */
+.terminal {
+  overflow-y: auto;
+  padding: 14px 20px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.9;
+  background: var(--bg);
+}
+
+.log-line {
+  display: flex;
+  gap: 12px;
+  animation: slide-in 0.15s ease;
+}
+
+@keyframes slide-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.log-ts    { color: var(--text-dim); font-size: 10px; padding-top: 1px; min-width: 78px; }
+.log-msg   { color: var(--text); flex: 1; }
+.log-msg.header   { color: var(--accent);  font-weight: 500; }
+.log-msg.critical { color: var(--cs); }
+.log-msg.entry    { color: var(--waiting); }
+.log-msg.exit     { color: var(--exit-c); }
+.log-msg.success  { color: var(--accent2); font-weight: 500; }
+.log-msg.info     { color: var(--accent); }
+
+.terminal-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-family: var(--mono);
+}
+
+/* ── INFO SIDEBAR (RIGHT COLUMN) ── */
+.info-sidebar {
+  background: var(--bg2);
+  display: grid;
+  grid-template-rows: 1.2fr 1fr;
+  overflow: hidden;
+  height: 100%;
+}
+
+.metrics-wrap {
+  overflow-y: auto;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+}
+
+.metrics-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 10px;
+  color: var(--text-dim);
+  font-size: 11px;
+  text-align: center;
+  border: 1.5px dashed var(--border2);
+  border-radius: 6px;
+  background: var(--panel);
+  padding: 16px;
+  margin-top: 10px;
+}
+
+.placeholder-icon {
+  font-size: 26px;
+  color: var(--accent);
+  animation: pulse 2s infinite ease-in-out;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
+@keyframes spin-pulse {
+  0% { transform: rotate(0deg) scale(1); opacity: 0.7; }
+  50% { transform: rotate(180deg) scale(1.1); opacity: 1; }
+  100% { transform: rotate(360deg) scale(1); opacity: 0.7; }
+}
+
+.metrics-title {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 2.5px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.metrics-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.metrics-tbl th {
+  color: var(--text-dim);
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  font-weight: 400;
+}
+
+.metrics-tbl td {
+  padding: 5px 10px;
+  border-bottom: 1px solid rgba(28,32,48,0.5);
+  color: var(--text-hi);
+}
+
+.metrics-tbl td.hi  { color: var(--accent2); font-weight: 500; }
+.metrics-tbl td.wrn { color: var(--accent3); }
+.metrics-tbl td.pid { color: var(--accent);  font-weight: 600; }
+
+.metrics-avg {
+  display: flex;
+  gap: 20px;
+  margin-top: 10px;
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.metrics-avg .avg-item { color: var(--text-dim); }
+.metrics-avg .avg-item span { color: var(--accent); }
+
+/* Algorithm description panel */
+.algo-desc-panel {
+  padding: 16px 20px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.algo-desc-title {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 2.5px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.algo-desc-name {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 500;
+  margin-bottom: 8px;
+}
+
+.algo-desc-text {
+  font-family: var(--sans);
+  font-size: 11px;
+  color: var(--text);
+  line-height: 1.7;
+  margin-bottom: 10px;
+}
+
+.algo-desc-props {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.algo-prop {
+  display: flex;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.algo-prop .prop-key {
+  color: var(--text-dim);
+  min-width: 70px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.algo-prop .prop-val { color: var(--text-hi); }
+.algo-prop .prop-val.ok  { color: var(--accent2); }
+.algo-prop .prop-val.warn { color: var(--accent3); }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
+
+/* Legend row */
+.legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--text-dim);
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="hdr">
+  <div class="hdr-logo">
+    <div class="hdr-logo-mark">Λ</div>
+    CONCURRENCY SIMULATOR
+  </div>
+  <div class="hdr-right">
+    <div class="sim-status">
+      <div class="sim-dot" id="simDot"></div>
+      <span id="simStatus">IDLE</span>
+    </div>
+    <div class="sep"></div>
+    <span id="clockEl" style="color:var(--accent)">00:00:00</span>
+  </div>
+</header>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+
+    <!-- Algorithm Selection -->
+    <div class="sidebar-section">
+      <div class="sec-label">Algorithm</div>
+      <div class="algo-list">
+        <button class="algo-btn active" data-algo="petersons">
+          <span>Peterson's Algorithm</span>
+          <span class="algo-tag">MUTEX</span>
+        </button>
+        <button class="algo-btn" data-algo="producer_consumer">
+          <span>Producer-Consumer</span>
+          <span class="algo-tag">SYNC</span>
+        </button>
+        <button class="algo-btn" data-algo="binary_semaphore">
+          <span>Binary Semaphore</span>
+          <span class="algo-tag">S={0,1}</span>
+        </button>
+        <button class="algo-btn" data-algo="counting_semaphore">
+          <span>Counting Semaphore</span>
+          <span class="algo-tag">S={0..N}</span>
+        </button>
+        <button class="algo-btn" data-algo="mutex">
+          <span>Mutex + Buffer</span>
+          <span class="algo-tag">LOCK</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Process Queue -->
+    <div class="sidebar-section" style="flex:1">
+      <div class="sec-label">Process Queue</div>
+      <table class="proc-tbl">
+        <thead>
+          <tr>
+            <th>PID</th>
+            <th>Arrival</th>
+            <th>Burst</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="procTbody"></tbody>
+      </table>
+      <div id="procEmpty" class="empty-proc" style="display:none">No processes added</div>
+    </div>
+
+    <!-- Add Process -->
+    <div class="sidebar-section">
+      <div class="sec-label">Add Process</div>
+      <div class="input-grid">
+        <div class="field">
+          <label>Arrival Time</label>
+          <input type="number" id="arrIn" value="0" min="0">
+        </div>
+        <div class="field">
+          <label>Burst Time</label>
+          <input type="number" id="burstIn" value="3" min="1">
+        </div>
+        <button class="btn-add" onclick="addProcess()">+ ADD PROCESS</button>
+      </div>
+    </div>
+
+    <!-- Buffer -->
+    <div class="sidebar-section" id="bufSection" style="display:none">
+      <div class="sec-label">Buffer Config</div>
+      <div class="field">
+        <label>Buffer Size</label>
+        <input type="number" id="bufSizeIn" value="5" min="1" max="20">
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="sidebar-section">
+      <div class="sec-label">State Legend</div>
+      <div class="legend-row">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--cs)"></div>In CS</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--waiting)"></div>Waiting</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--queued)"></div>Queued</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--done-c)"></div>Done</div>
+      </div>
+    </div>
+
+    <!-- Run -->
+    <div class="sidebar-section">
+      <button class="btn-run" id="runBtn" onclick="runSim()">EXECUTE SIMULATION</button>
+    </div>
+
+  </aside>
+
+  <!-- CENTER PANEL -->
+  <div class="center-panel">
+
+    <!-- CPU TRACKER -->
+    <div class="cpu-track">
+      <!-- Completed -->
+      <div class="cpu-col">
+        <div class="cpu-col-label" style="color:var(--text-dim)">
+          <div class="col-dot completed"></div>
+          Completed
+        </div>
+        <div class="cpu-chips" id="colCompleted">
+          <span class="cpu-empty">None yet</span>
+        </div>
+      </div>
+      <!-- Running -->
+      <div class="cpu-col">
+        <div class="cpu-col-label" style="color:var(--cs)">
+          <div class="col-dot running"></div>
+          In Critical Section
+        </div>
+        <div class="cpu-chips" id="colRunning">
+          <span class="cpu-empty">No process running</span>
+        </div>
+      </div>
+      <!-- Queued / Waiting -->
+      <div class="cpu-col">
+        <div class="cpu-col-label" style="color:var(--queued)">
+          <div class="col-dot queued"></div>
+          Entry Queue / Waiting
+        </div>
+        <div class="cpu-chips" id="colQueued">
+          <span class="cpu-empty">Empty</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- STATUS BAR: semaphore + buffer -->
+    <div class="status-bar">
+      <!-- Semaphore -->
+      <div class="stat-col">
+        <div class="stat-col-label" id="semTitle">Semaphore State</div>
+        <div id="semDisplay">
+          <div class="sem-val-big" id="semVal">—</div>
+          <div class="sem-sub" id="semSub">Not started</div>
+        </div>
+      </div>
+      <!-- Mutex -->
+      <div class="stat-col">
+        <div class="stat-col-label">Mutex / Lock</div>
+        <div id="mutexDisplay">
+          <span class="mutex-badge unlocked" id="mutexBadge">UNLOCKED</span>
+          <div class="sem-sub" id="mutexSub">No lock held</div>
+        </div>
+      </div>
+      <!-- Buffer -->
+      <div class="stat-col">
+        <div class="stat-col-label">Buffer Status</div>
+        <div class="buf-slots" id="bufSlots">
+          <span style="font-family:var(--mono);font-size:10px;color:var(--text-dim)">No buffer active</span>
+        </div>
+        <div class="buf-stat-row" id="bufStatRow"></div>
+      </div>
+    </div>
+
+    <!-- TERMINAL -->
+    <div class="terminal" id="terminal">
+      <div class="terminal-empty" id="termEmpty">
+        <div style="font-size:22px;opacity:0.2;margin-bottom:4px">_</div>
+        <div>Configure processes and click EXECUTE SIMULATION</div>
+        <div style="color:var(--text-dim);font-size:10px;margin-top:4px">Real-time execution logs will stream here</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT PANEL (INFO SIDEBAR) -->
+  <aside class="info-sidebar" id="infoSidebar">
+
+    <!-- Algorithm Description -->
+    <div class="algo-desc-panel">
+      <div class="algo-desc-title">Algorithm Info</div>
+      <div id="algoDescContent"></div>
+    </div>
+
+    <!-- Performance Metrics -->
+    <div class="metrics-wrap">
+      <div class="metrics-title" id="metricsTitle">PERFORMANCE METRICS</div>
+      
+      <!-- Placeholder during simulation / idle -->
+      <div id="metricsPlaceholder" class="metrics-placeholder">
+        <div class="placeholder-icon">📊</div>
+        <div class="placeholder-text">Metrics will appear here once the simulation finishes.</div>
+      </div>
+
+      <!-- Metrics Table (hidden initially) -->
+      <div id="metricsContent" style="display: none; flex: 1; overflow-y: auto;">
+        <table class="metrics-tbl">
+          <thead>
+            <tr>
+              <th>PID</th>
+              <th>Role</th>
+              <th>Arrival</th>
+              <th>Burst</th>
+              <th>Wait</th>
+              <th>Exec</th>
+              <th>Turnaround</th>
+              <th>CPU Util</th>
+            </tr>
+          </thead>
+          <tbody id="metricsTbody"></tbody>
+        </table>
+        <div class="metrics-avg" id="metricsAvg"></div>
+      </div>
+    </div>
+
+  </aside>
+</div>
+
+<script>
+// ── ALGORITHM DESCRIPTIONS ───────────────────────────────
+const ALGO_INFO = {
+  petersons: {
+    name: "Peterson's Algorithm",
+    desc: "A software-only mutual exclusion algorithm for two processes. Uses two shared variables — a flag array and a turn variable — to guarantee that only one process enters the critical section at a time, preventing race conditions without hardware support. <br><br><strong>How Processes are Scheduled:</strong><br>• Processes are sorted by arrival time and started as separate threads after an arrival-proportional delay.<br>• Upon entry, process <i>i</i> sets <code>flag[i] = true</code> and <code>turn = j</code> (yielding priority to the other process).<br>• The thread busy-waits while the other process wants to enter (<code>flag[j] == true</code>) and it is the other process's turn (<code>turn == j</code>).<br>• Once the other process releases its flag (sets <code>flag[j] = false</code>), the waiting process breaks out of busy-wait and enters the Critical Section.<br>• Upon Critical Section completion, it immediately sets <code>flag[i] = false</code>, letting the other process proceed.",
+    props: [
+      { key: "Mutual Excl", val: "Yes", ok: true },
+      { key: "Progress", val: "Yes", ok: true },
+      { key: "Bounded Wait", val: "Yes", ok: true },
+      { key: "Processes", val: "2 (tournament for N)" },
+      { key: "Busy-Wait", val: "Yes", warn: true },
+      { key: "Scheduling", val: "Arrival-based + Flags" }
+    ]
+  },
+  producer_consumer: {
+    name: "Producer-Consumer Problem",
+    desc: "A classic synchronization problem where producer threads generate data items into a shared bounded buffer while consumer threads remove them. Semaphores coordinate access: 'empty' tracks free slots, 'full' tracks occupied slots, and a mutex protects the buffer. <br><br><strong>How Processes are Scheduled:</strong><br>• Process threads are started sequentially based on arrival time. Alternating indices are designated as Producers (even) or Consumers (odd).<br>• Producers simulate work (burst time), check if the buffer has space (conceptually waiting on the <code>empty</code> semaphore), and write to the buffer.<br>• Consumers wait until there is data (conceptually waiting on the <code>full</code> semaphore), simulate work (burst time), and remove an item.<br>• This demonstrates resource-dependent scheduling where buffer state controls process execution order.",
+    props: [
+      { key: "Pattern", val: "Bounded Buffer" },
+      { key: "Semaphores", val: "2 (full + empty)" },
+      { key: "Deadlock", val: "Avoided", ok: true },
+      { key: "Starvation", val: "Possible", warn: true },
+      { key: "Scheduling", val: "Arrival-based + Role" }
+    ]
+  },
+  binary_semaphore: {
+    name: "Binary Semaphore",
+    desc: "A semaphore restricted to values 0 and 1. Acts like a mutex lock: WAIT (P) decrements to 0 and blocks other processes; SIGNAL (V) increments back to 1 to release the next waiting process. Only one process can be in the critical section at a time. <br><br><strong>How Processes are Scheduled:</strong><br>• Process threads are launched concurrently and sleep according to their arrival times.<br>• A process executes a <code>WAIT</code> (P) operation: if <code>S == 1</code>, it atomically sets <code>S = 0</code> and enters the Critical Section. If <code>S == 0</code>, the process blocks and busy-waits (checking S periodically).<br>• Upon exit, the process executes a <code>SIGNAL</code> (V) operation, resetting <code>S = 1</code>, which allows the next waiting process to acquire the lock and enter its Critical Section.",
+    props: [
+      { key: "S values", val: "{0, 1}" },
+      { key: "Mutual Excl", val: "Yes", ok: true },
+      { key: "Atomicity", val: "Required", ok: true },
+      { key: "Busy-Wait", val: "Simulated", warn: true },
+      { key: "Scheduling", val: "FIFO (simulated)" }
+    ]
+  },
+  counting_semaphore: {
+    name: "Counting Semaphore",
+    desc: "A generalized semaphore whose value ranges from 0 to N, where N is the number of available resource instances. Allows up to N processes to concurrently access a resource. Useful for managing pools of identical resources (e.g., connections, threads). <br><br><strong>How Processes are Scheduled:</strong><br>• Process threads are started concurrently and simulated to arrive based on their arrival times.<br>• Each process calls <code>WAIT</code> (P) to acquire a resource instance, decrementing <code>S</code>. If <code>S >= 0</code>, the process immediately enters the Critical Section. If <code>S < 0</code> (no resources left), the process blocks in a waiting queue.<br>• Up to N processes (equal to the semaphore's initial capacity) can execute concurrently in the Critical Section.<br>• Upon exit, a process calls <code>SIGNAL</code> (V), incrementing <code>S</code> and unblocking the next process in the queue.",
+    props: [
+      { key: "S values", val: "{0 .. N}" },
+      { key: "Concurrency", val: "Up to N", ok: true },
+      { key: "Mutual Excl", val: "When N=1", ok: true },
+      { key: "Use case", val: "Resource pools" },
+      { key: "Scheduling", val: "Concurrent (up to N)" }
+    ]
+  },
+  mutex: {
+    name: "Mutex with Full/Empty Buffer",
+    desc: "A mutual exclusion lock (mutex) combined with a bounded buffer. The mutex ensures only one process modifies the buffer at a time. Full and empty conditions are tracked to prevent overflow and underflow, making it safe for concurrent read/write access patterns. <br><br><strong>How Processes are Scheduled:</strong><br>• Process threads are started concurrently and arrive based on their arrival times.<br>• Each process attempts to acquire the lock (<code>mutex.acquire()</code>). If the lock is free, it locks it and enters the Critical Section. Otherwise, it blocks in a FIFO waiting queue.<br>• Inside the Critical Section, the process performs a buffer write (if not full) or read (if full), then executes for its burst time.<br>• Upon exit, the owner process releases the lock (<code>mutex.release()</code>), allowing the next process in the FIFO queue to acquire the lock and proceed.",
+    props: [
+      { key: "Lock type", val: "Binary mutex" },
+      { key: "Buffer ops", val: "Read + Write" },
+      { key: "Overflow", val: "Prevented", ok: true },
+      { key: "Mutual Excl", val: "Yes", ok: true },
+      { key: "Scheduling", val: "FIFO (lock queue)" }
+    ]
+  }
+};
+
+// ── STATE ───────────────────────────────────────────────
+let processes   = [];
+let pidCounter  = 1;
+let selectedAlgo = 'petersons';
+let evtSrc      = null;
+let simRunning  = false;
+let logCount    = 0;
+
+// Process tracking state
+const procState = {}; // pid => 'queued'|'waiting'|'running'|'done'
+
+// ── CLOCK ───────────────────────────────────────────────
+setInterval(() => {
+  document.getElementById('clockEl').textContent =
+    new Date().toTimeString().slice(0, 8);
+}, 1000);
+
+// ── ALGORITHM SELECT ────────────────────────────────────
+document.querySelectorAll('.algo-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.algo-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedAlgo = btn.dataset.algo;
+    const needsBuf = ['producer_consumer','counting_semaphore','mutex'].includes(selectedAlgo);
+    document.getElementById('bufSection').style.display = needsBuf ? 'block' : 'none';
+    // Show algorithm description immediately
+    renderAlgoDesc(selectedAlgo);
+    resetMetricsPlaceholder();
+  });
+});
+
+// ── PROCESS MANAGEMENT ──────────────────────────────────
+function addProcess() {
+  const arrival = parseInt(document.getElementById('arrIn').value) || 0;
+  const burst   = parseInt(document.getElementById('burstIn').value) || 1;
+  processes.push({ id: pidCounter++, arrival, burst });
+  renderTable();
+  document.getElementById('arrIn').value   = arrival + 1;
+  document.getElementById('burstIn').value = Math.floor(Math.random() * 5) + 1;
+}
+
+function deleteProcess(id) {
+  processes = processes.filter(p => p.id !== id);
+  renderTable();
+}
+
+function renderTable() {
+  const tbody  = document.getElementById('procTbody');
+  const empty  = document.getElementById('procEmpty');
+  if (!processes.length) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  tbody.innerHTML = processes.map(p => `
+    <tr>
+      <td class="pid-cell">P${p.id}</td>
+      <td>${p.arrival}</td>
+      <td>${p.burst}</td>
+      <td><button class="btn-del" onclick="deleteProcess(${p.id})">x</button></td>
+    </tr>
+  `).join('');
+  updateTracker();
+}
+
+// ── TRACKER ─────────────────────────────────────────────
+function updateTracker() {
+  const completed = [];
+  const running   = [];
+  const queued    = [];
+
+  processes.forEach(p => {
+    const st = procState[p.id] || 'queued';
+    if      (st === 'done')    completed.push(p);
+    else if (st === 'cs')      running.push(p);
+    else                       queued.push(p);
+  });
+
+  renderCol('colCompleted', completed, 'completed');
+  renderCol('colRunning',   running,   'running');
+  renderCol('colQueued',    queued,    'queued');
+}
+
+function renderCol(colId, procs, cls) {
+  const el = document.getElementById(colId);
+  if (!procs.length) {
+    el.innerHTML = `<span class="cpu-empty">${
+      cls === 'completed' ? 'None yet' :
+      cls === 'running'   ? 'No process running' :
+                            'Empty'
+    }</span>`;
+    return;
+  }
+
+  el.innerHTML = procs.map(p => {
+    const st = procState[p.id] || 'queued';
+    let badge = '';
+    if (st === 'cs')      badge = 'IN CS';
+    else if (st === 'waiting') badge = 'WAIT';
+    else if (st === 'done')   badge = 'DONE';
+    else                      badge = `A:${p.arrival}`;
+    return `<div class="cpu-chip ${cls}">
+      P${p.id}
+      <span class="chip-badge">${badge}</span>
+    </div>`;
+  }).join('');
+}
+
+// ── SIMULATION ──────────────────────────────────────────
+async function runSim() {
+  if (simRunning) return;
+  if (!processes.length) { alert('Add at least one process first.'); return; }
+
+  simRunning = true;
+  logCount   = 0;
+
+  // Reset proc states
+  processes.forEach(p => { procState[p.id] = 'queued'; });
+
+  document.getElementById('runBtn').disabled = true;
+  document.getElementById('simDot').classList.add('active');
+  document.getElementById('simStatus').textContent = 'RUNNING';
+
+  // Show running placeholder state in metrics
+  const placeholder = document.getElementById('metricsPlaceholder');
+  const content = document.getElementById('metricsContent');
+  if (placeholder) {
+    placeholder.style.display = 'flex';
+    const txt = placeholder.querySelector('.placeholder-text');
+    const icon = placeholder.querySelector('.placeholder-icon');
+    if (txt) txt.textContent = 'Simulation running... metrics will update on completion.';
+    if (icon) {
+      icon.textContent = '⚙️';
+      icon.style.animation = 'spin-pulse 1.5s infinite linear';
+    }
+  }
+  if (content) content.style.display = 'none';
+
+  // Reset UI
+  document.getElementById('terminal').innerHTML = '';
+  document.getElementById('termEmpty') && (document.getElementById('termEmpty').style.display = 'none');
+  resetStatus();
+  updateTracker();
+
+  const bufSize = parseInt(document.getElementById('bufSizeIn').value) || 5;
+
+  if (evtSrc) evtSrc.close();
+  evtSrc = new EventSource('/stream');
+  evtSrc.onmessage = onEvent;
+  evtSrc.onerror   = () => finishSim();
+
+  try {
+    const res = await fetch('/simulate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ algorithm: selectedAlgo, processes, bufferSize: bufSize })
+    });
+    if (!res.ok) throw new Error('Fetch failed');
+  } catch(e) {
+    appendLog('ERROR: Cannot reach backend. Run Flask on port 5000.', 'header');
+    finishSim();
+  }
+}
+
+function onEvent(e) {
+  const ev = JSON.parse(e.data);
+  if (ev.type === 'heartbeat') return;
+  if (ev.type === 'done')      { finishSim(); return; }
+  if (ev.type === 'log')       handleLog(ev.data);
+  if (ev.type === 'semaphore') handleSemaphore(ev.data);
+  if (ev.type === 'buffer')    handleBuffer(ev.data);
+  if (ev.type === 'metrics')   handleMetrics(ev.data);
+}
+
+// ── LOG ─────────────────────────────────────────────────
+function handleLog(d) { appendLog(d.msg, d.level); }
+
+function appendLog(msg, level = '') {
+  const term = document.getElementById('terminal');
+  logCount++;
+  const ts   = new Date().toTimeString().slice(0, 8);
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  line.innerHTML = `<span class="log-ts">[${ts}]</span><span class="log-msg ${level}">${esc(msg)}</span>`;
+  term.appendChild(line);
+  term.scrollTop = term.scrollHeight;
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── SEMAPHORE / MUTEX STATE ──────────────────────────────
+function handleSemaphore(d) {
+  const { pid, state, semValue, maxSem, type, mutex, flag, turn } = d;
+
+  // Update proc state
+  if (pid != null) {
+    if      (state === 'cs')      procState[pid] = 'cs';
+    else if (state === 'waiting') procState[pid] = 'waiting';
+    else if (state === 'done')    procState[pid] = 'done';
+    updateTracker();
+  }
+
+  const semTitle = document.getElementById('semTitle');
+  const semVal   = document.getElementById('semVal');
+  const semSub   = document.getElementById('semSub');
+
+  if (type === 'binary') {
+    semTitle.textContent = 'Binary Semaphore (S)';
+    semVal.textContent   = semValue ?? '—';
+    semVal.style.color   = semValue === 0 ? 'var(--danger)' : 'var(--accent2)';
+    semSub.textContent   = semValue === 0 ? 'LOCKED — process blocked' : 'UNLOCKED — available';
+
+  } else if (type === 'counting') {
+    semTitle.textContent = 'Counting Semaphore (S)';
+    semVal.textContent   = `${semValue ?? '—'} / ${maxSem ?? '—'}`;
+    const ratio = (semValue ?? 0) / (maxSem || 1);
+    semVal.style.color   = ratio < 0.3 ? 'var(--danger)' : ratio < 0.6 ? 'var(--accent3)' : 'var(--accent2)';
+    semSub.textContent   = `${(maxSem || 0) - (semValue || 0)} resources in use`;
+
+  } else if (mutex !== undefined) {
+    semTitle.textContent = 'Mutex State';
+    semVal.textContent   = '—';
+    const badge = document.getElementById('mutexBadge');
+    const sub   = document.getElementById('mutexSub');
+    badge.className      = `mutex-badge ${mutex}`;
+    badge.textContent    = mutex.toUpperCase();
+    sub.textContent      = mutex === 'locked' ? `Held by P${pid}` : 'No lock held';
+
+  } else if (flag) {
+    semTitle.textContent = "Peterson's Flags";
+    const flags = flag.map((f, i) => `<span style="color:${f ? 'var(--accent2)' : 'var(--text-dim)'}">${f ? 1 : 0}</span>`).join(', ');
+    semVal.innerHTML     = `<span style="font-size:13px">flag=[${flags}]</span>`;
+    semSub.textContent   = `turn = ${turn}  |  P${pid} → ${state}`;
+  }
+}
+
+// ── BUFFER ──────────────────────────────────────────────
+function handleBuffer(d) {
+  const { buffer, size, full, empty, op, pid } = d;
+  const slots = document.getElementById('bufSlots');
+  const stat  = document.getElementById('bufStatRow');
+  let html = '';
+  for (let i = 0; i < size; i++) {
+    const f = i < full;
+    html += `<div class="buf-slot ${f ? 'full' : ''}" title="${f ? (buffer[i] || 'item') : 'empty'}">${f ? '#' : '.'}</div>`;
+  }
+  slots.innerHTML = html;
+  stat.innerHTML  = `<span class="f">FULL: ${full}</span><span class="e">EMPTY: ${empty}</span><span style="color:var(--exit-c)">${op ? op.toUpperCase() + ' by P' + pid : ''}</span>`;
+}
+
+// ── METRICS ─────────────────────────────────────────────
+function handleMetrics(d) {
+  const { results, algorithm } = d;
+
+  document.getElementById('metricsTitle').textContent = `METRICS — ${algorithm.toUpperCase()}`;
+  
+  // Hide placeholder and show metrics table
+  document.getElementById('metricsPlaceholder').style.display = 'none';
+  document.getElementById('metricsContent').style.display = 'block';
+
+  let tw = 0, tt = 0, te = 0;
+  const tbody = document.getElementById('metricsTbody');
+  tbody.innerHTML = results.map(r => {
+    tw += r.wait; tt += r.turnaround; te += r.exec;
+    const util = r.turnaround > 0 ? ((r.exec / r.turnaround) * 100).toFixed(1) : 0;
+    return `<tr>
+      <td class="pid">P${r.pid}</td>
+      <td>${r.role || 'Process'}</td>
+      <td>${r.arrival}</td>
+      <td>${r.burst}</td>
+      <td class="wrn">${r.wait}s</td>
+      <td>${r.exec}s</td>
+      <td class="hi">${r.turnaround}s</td>
+      <td>${util}%</td>
+    </tr>`;
+  }).join('');
+
+  const n = results.length || 1;
+  document.getElementById('metricsAvg').innerHTML = `
+    <span class="avg-item">Avg Wait: <span>${(tw/n).toFixed(3)}s</span></span>
+    <span class="avg-item">Avg Turnaround: <span>${(tt/n).toFixed(3)}s</span></span>
+    <span class="avg-item">Avg CPU Util: <span>${tt > 0 ? ((te/tt)*100).toFixed(1) : 0}%</span></span>
+  `;
+
+  // Show algo description
+  renderAlgoDesc(selectedAlgo);
+}
+
+function renderAlgoDesc(key) {
+  const info = ALGO_INFO[key];
+  if (!info) return;
+  const props = info.props.map(p => `
+    <div class="algo-prop">
+      <span class="prop-key">${p.key}</span>
+      <span class="prop-val ${p.ok ? 'ok' : p.warn ? 'warn' : ''}">${p.val}</span>
+    </div>
+  `).join('');
+  document.getElementById('algoDescContent').innerHTML = `
+    <div class="algo-desc-name">${info.name}</div>
+    <div class="algo-desc-text">${info.desc}</div>
+    <div class="algo-desc-props">${props}</div>
+  `;
+}
+
+// ── RESET ────────────────────────────────────────────────
+function resetStatus() {
+  document.getElementById('semVal').textContent   = '—';
+  document.getElementById('semSub').textContent   = 'Not started';
+  document.getElementById('semVal').style.color   = 'var(--accent)';
+  document.getElementById('semTitle').textContent = 'Semaphore State';
+  document.getElementById('mutexBadge').className = 'mutex-badge unlocked';
+  document.getElementById('mutexBadge').textContent = 'UNLOCKED';
+  document.getElementById('mutexSub').textContent = 'No lock held';
+  document.getElementById('bufSlots').innerHTML   = '<span style="font-family:var(--mono);font-size:10px;color:var(--text-dim)">No buffer active</span>';
+  document.getElementById('bufStatRow').innerHTML = '';
+  resetMetricsPlaceholder();
+}
+
+function resetMetricsPlaceholder() {
+  const placeholder = document.getElementById('metricsPlaceholder');
+  const content = document.getElementById('metricsContent');
+  if (placeholder) {
+    placeholder.style.display = 'flex';
+    const txt = placeholder.querySelector('.placeholder-text');
+    const icon = placeholder.querySelector('.placeholder-icon');
+    if (txt) txt.textContent = 'Metrics will appear here once the simulation finishes.';
+    if (icon) {
+      icon.textContent = '📊';
+      icon.style.animation = 'pulse 2s infinite ease-in-out';
+    }
+  }
+  if (content) content.style.display = 'none';
+}
+
+function finishSim() {
+  simRunning = false;
+  document.getElementById('runBtn').disabled = false;
+  document.getElementById('simDot').classList.remove('active');
+  document.getElementById('simStatus').textContent = 'COMPLETE';
+  if (evtSrc) { evtSrc.close(); evtSrc = null; }
+  // Mark remaining queued as done
+  processes.forEach(p => {
+    if (procState[p.id] !== 'done') procState[p.id] = 'done';
+  });
+  updateTracker();
+  setTimeout(() => {
+    document.getElementById('simStatus').textContent = 'IDLE';
+  }, 4000);
+}
+
+// ── INIT ─────────────────────────────────────────────────
+// Default processes
+[[0,3],[1,2],[2,4],[3,1]].forEach(([a,b]) => {
+  processes.push({ id: pidCounter++, arrival: a, burst: b });
+});
+renderTable();
+updateTracker();
+
+// Show initial algorithm description
+renderAlgoDesc('petersons');
+
+// Enter to add
+document.querySelectorAll('input').forEach(inp => {
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') addProcess(); });
+});
+</script>
+</body>
+</html>
